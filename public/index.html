@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Press Release Analyzer · MiniMax(minimax-m3)</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="app-header">
+    <div class="brand">
+      <div class="logo">PR</div>
+      <div>
+        <h1>보도자료 PDF 자동 분석</h1>
+        <p class="sub">MiniMax · <code>minimax-m3</code> · Bizrouter 경유</p>
+      </div>
+    </div>
+    <div class="status-pill" id="healthBadge" title="서버 상태 확인">상태 확인 중…</div>
+  </header>
+
+  <main class="container">
+
+    <!-- 1) API Key -->
+    <section class="card">
+      <h2>1. MiniMax API Key</h2>
+      <p class="hint">키는 브라우저 메모리에만 보관되며, 요청 시 <code>x-api-key</code> 헤더로 백엔드에 전달됩니다. 서버에 저장되지 않습니다.</p>
+      <div class="row">
+        <input type="password" id="apiKey" placeholder="sk-... 형식의 API Key" autocomplete="off" />
+        <button class="btn ghost" id="toggleKeyBtn" type="button" title="표시/숨기기">👁</button>
+        <button class="btn ghost" id="healthBtn" type="button">서버 헬스 체크</button>
+      </div>
+    </section>
+
+    <!-- 2) PDF 업로드 -->
+    <section class="card">
+      <h2>2. PDF 업로드</h2>
+      <p class="hint">여러 개의 보도자료 PDF를 끌어다 놓거나, 클릭하여 선택하세요. (PDF만 허용 · 파일당 최대 25MB)</p>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <div class="dz-inner">
+          <div class="dz-icon">📄</div>
+          <div class="dz-text">여기에 PDF 파일을 끌어다 놓으세요</div>
+          <div class="dz-sub">또는 <label for="fileInput" class="file-label">클릭하여 선택</label></div>
+          <input type="file" id="fileInput" accept="application/pdf,.pdf" multiple hidden />
+        </div>
+      </div>
+      <div id="fileList" class="file-list" aria-live="polite"></div>
+      <div class="actions">
+        <button class="btn ghost" id="clearBtn" type="button">목록 비우기</button>
+        <button class="btn primary" id="analyzeBtn" type="button" disabled>🚀 분석 시작</button>
+      </div>
+    </section>
+
+    <!-- 3) 결과 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>3. 분석 결과</h2>
+        <div class="head-actions">
+          <span id="resultMeta" class="meta"></span>
+          <button class="btn ghost small" id="csvBtn" type="button" disabled>⬇ CSV 다운로드</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>파일명</th>
+              <th>작성자</th>
+              <th>보도일자</th>
+              <th>제목</th>
+              <th>내용 요약 (300자 이내)</th>
+              <th>상태</th>
+            </tr>
+          </thead>
+          <tbody id="resultBody">
+            <tr class="empty"><td colspan="7">아직 분석된 결과가 없습니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="app-footer">
+    <span>© Press Release Analyzer · MiniMax <code>minimax-m3</code></span>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

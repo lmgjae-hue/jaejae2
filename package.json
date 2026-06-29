@@ -1,0 +1,24 @@
+{
+  "name": "press-release-analyzer",
+  "version": "1.0.0",
+  "description": "PDF 보도자료를 업로드하면 MiniMax(minimax-m3) 모델이 작성자/보도일자/제목/요약을 자동 추출해주는 웹앱",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "multer": "^1.4.5-lts.1",
+    "pdf-parse": "^1.1.1",
+    "axios": "^1.7.7",
+    "dotenv": "^16.4.5",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
