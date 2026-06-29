@@ -29,18 +29,20 @@
     healthBadge.className = 'status-pill';
     healthBadge.textContent = '상태 확인 중…';
     try {
-      const r = await fetch('/api/health');
+      const r = await fetch('/api/health', { method: 'GET' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
       const j = await r.json();
-      if (r.ok && j.ok) {
+      if (j && j.ok) {
         healthBadge.classList.add('ok');
-        healthBadge.textContent = '정상 · ' + j.model;
-        healthBadge.title = 'Bizrouter: ' + j.bizrouter;
+        healthBadge.textContent = '정상 · ' + (j.model || 'model');
+        healthBadge.title = 'Bizrouter: ' + (j.bizrouter || '');
       } else {
         throw new Error('응답 이상');
       }
     } catch (e) {
       healthBadge.classList.add('err');
       healthBadge.textContent = '서버 연결 실패';
+      healthBadge.title = e && e.message ? e.message : 'health check failed';
     }
   }
   healthBtn.addEventListener('click', checkHealth);
@@ -52,7 +54,7 @@
   });
 
   // --- 파일 선택/드래그앤드롭 --------------------------------------------
-  function isPdf(f) { return f.type === 'application/pdf' || /\.pdf$/i.test(f.name); }
+  function isPdf(f) { return f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || '')); }
   function fmtSize(b) {
     if (b < 1024) return b + ' B';
     if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
@@ -61,6 +63,7 @@
 
   function addFiles(fileListLike) {
     for (const f of fileListLike) {
+      if (!f) continue;
       if (fileQueue.length >= 20) {
         alert('한 번에 최대 20개까지 업로드할 수 있습니다.');
         break;
@@ -87,15 +90,17 @@
         '<span class="fname" title="' + escapeHtml(f.name) + '">' +
           (isPdf(f) ? '📄' : '⚠️') + ' ' + escapeHtml(f.name) +
         '</span>' +
-        '<span class="fmeta">' + fmtSize(f.size) + '</span>' +
+        '<span class="fmeta">' + fmtSize(f.size || 0) + '</span>' +
         '<button class="rm" type="button" data-idx="' + i + '" title="제거">✕</button>';
       fileList.appendChild(el);
     }
     fileList.querySelectorAll('.rm').forEach(btn => {
       btn.addEventListener('click', (e) => {
         const idx = parseInt(e.currentTarget.getAttribute('data-idx'), 10);
-        fileQueue.splice(idx, 1);
-        renderFileList();
+        if (!Number.isNaN(idx)) {
+          fileQueue.splice(idx, 1);
+          renderFileList();
+        }
       });
     });
     analyzeBtn.disabled = fileQueue.length === 0;
@@ -105,7 +110,9 @@
   dropzone.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
   });
-  fileInput.addEventListener('change', (e) => addFiles(e.target.files));
+  fileInput.addEventListener('change', (e) => {
+    if (e.target.files) addFiles(e.target.files);
+  });
 
   ['dragenter', 'dragover'].forEach(ev => {
     dropzone.addEventListener(ev, (e) => { e.preventDefault(); e.stopPropagation(); dropzone.classList.add('drag'); });
@@ -116,7 +123,7 @@
   dropzone.addEventListener('drop', (e) => {
     const dt = e.dataTransfer;
     if (!dt) return;
-    const pdfOnly = Array.from(dt.files).filter(isPdf);
+    const pdfOnly = Array.from(dt.files || []).filter(isPdf);
     if (pdfOnly.length === 0) {
       alert('PDF 파일만 업로드 가능합니다.');
       return;
@@ -130,7 +137,7 @@
   analyzeBtn.addEventListener('click', analyzeAll);
 
   async function analyzeAll() {
-    const apiKey = apiKeyInput.value.trim();
+    const apiKey = (apiKeyInput.value || '').trim();
     if (!apiKey) {
       alert('API Key를 먼저 입력해 주세요.');
       apiKeyInput.focus();
@@ -169,8 +176,7 @@
     async function worker() {
       while (cursor < pdfs.length) {
         const idx = cursor++;
-        const f = pdfs[idx];
-        await analyzeOne(f, apiKey, idx);
+        await analyzeOne(pdfs[idx], apiKey, idx);
       }
     }
 
@@ -179,7 +185,8 @@
     } finally {
       analyzeBtn.disabled = fileQueue.length === 0;
       csvBtn.disabled = results.length === 0;
-      resultMeta.textContent = '총 ' + results.length + '건 처리 완료';
+      const errs = results.filter(r => r.status === 'error').length;
+      resultMeta.textContent = '총 ' + results.length + '건 처리 완료' + (errs ? ' (오류 ' + errs + '건)' : '');
     }
   }
 
@@ -189,23 +196,33 @@
 
     try {
       const fd = new FormData();
-      fd.append('pdfs', file);
+      fd.append('pdfs', file, file.name);
       const r = await fetch('/api/analyze-batch', {
         method: 'POST',
         headers: { 'x-api-key': apiKey },
         body: fd,
       });
-      const j = await r.json();
-      if (!r.ok || !j.ok) {
-        throw new Error(j.error || ('서버 오류 (' + r.status + ')'));
+      let j;
+      try { j = await r.json(); } catch (_) { j = null; }
+      if (!r.ok || !j || !j.ok) {
+        const msg = (j && j.error) ? j.error : ('서버 오류 (' + r.status + ')');
+        throw new Error(msg);
       }
       const data = j.results && j.results[0];
       if (!data) throw new Error('응답에 결과가 없습니다.');
-      results[idx] = data;
+      results[idx] = {
+        fileName: file.name,
+        author: data.author || '확인 불가',
+        date: data.date || '확인 불가',
+        title: data.title || '확인 불가',
+        summary: data.summary || '확인 불가',
+        status: data.status || 'done',
+        error: data.error || null,
+      };
     } catch (err) {
       results[idx].status = 'error';
-      results[idx].error = err.message || String(err);
-      results[idx].summary = results[idx].summary || '오류';
+      results[idx].error = err && err.message ? err.message : String(err);
+      results[idx].summary = '분석 실패: ' + results[idx].error;
     }
     renderRow(idx);
   }
@@ -229,7 +246,7 @@
     const r = results[i];
     const tr = document.getElementById('row-' + i);
     if (!tr) return;
-    const badge = renderStatus(r.status);
+    const badge = renderStatus(r);
     tr.innerHTML =
       '<td>' + (i + 1) + '</td>' +
       '<td>' + escapeHtml(r.fileName) + '</td>' +
@@ -240,14 +257,15 @@
       '<td>' + badge + '</td>';
   }
 
-  function renderStatus(s) {
+  function renderStatus(r) {
+    const s = r && r.status;
     switch (s) {
       case 'pending': return '<span class="badge pending">대기 중</span>';
       case 'running': return '<span class="badge running"><span class="spinner"></span>분석 중</span>';
       case 'done':    return '<span class="badge done">완료</span>';
       case 'partial': return '<span class="badge partial" title="텍스트 추출 실패 - 스캔 PDF 가능성">부분완료</span>';
-      case 'error':   return '<span class="badge error">오류</span>';
-      default:        return '<span class="badge pending">' + escapeHtml(s) + '</span>';
+      case 'error':   return '<span class="badge error" title="' + escapeHtml(r.error || '오류') + '">오류</span>';
+      default:        return '<span class="badge pending">' + escapeHtml(String(s)) + '</span>';
     }
   }
 
@@ -257,7 +275,7 @@
     const headers = ['#', '파일명', '작성자', '보도일자', '제목', '내용 요약', '상태'];
     const rows = results.map((r, i) => [
       i + 1,
-      r.fileName,
+      r.fileName || '',
       r.author || '',
       r.date || '',
       r.title || '',
@@ -291,16 +309,25 @@
     return s;
   }
 
-  // --- 유틸 -------------------------------------------------------------
-  const HTML_ESCAPES = {
-    '&': '&',
-    '<': '<',
-    '>': '>',
-    '"': '"',
-    "'": '&#39;',
+  // --- 유틸: ASCII 코드로 안전한 HTML 이스케이프 -----------------------
+  // '&'를 ASCII 코드 38 = String.fromCharCode(38)로 합성해 entity 자동 치환 우회
+  const AMP = String.fromCharCode(38);
+  const ESC_MAP = {
+    [AMP + 'lt;']  : [AMP, 'lt;'],
+    [AMP + 'gt;']  : [AMP, 'gt;'],
+    [AMP + 'quot;']: [AMP, 'quot;'],
+    [AMP + '#39;'] : [AMP, '#39;'],
+    [AMP + 'amp;'] : [AMP, 'amp;'],
   };
   function escapeHtml(v) {
-    return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => HTML_ESCAPES[c]);
+    let s = String(v == null ? '' : v);
+    s = s.split(AMP + 'amp;').join(AMP + '#' + '38;'); // 더블치환 방지
+    s = s.split('<').join(ESC_MAP[AMP + 'lt;'].join(''));
+    s = s.split('>').join(ESC_MAP[AMP + 'gt;'].join(''));
+    s = s.split('"').join(ESC_MAP[AMP + 'quot;'].join(''));
+    s = s.split("'").join(ESC_MAP[AMP + '#39;'].join(''));
+    s = s.split(AMP).join(ESC_MAP[AMP + 'amp;'].join(''));
+    return s;
   }
 
   // 초기 빈 상태 렌더
